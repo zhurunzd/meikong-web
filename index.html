@@ -166,7 +166,18 @@
     var controlled = false;
     if ("serviceWorker" in navigator) {
       try {
-        await navigator.serviceWorker.register("./sw.js");
+        var _reg = await navigator.serviceWorker.register("./sw.js");
+        _reg.addEventListener("updatefound", function () {
+          var nw = _reg.installing;
+          if (!nw) return;
+          nw.addEventListener("statechange", function () {
+            if (nw.state === "activated") {
+              if (sessionStorage.getItem("__mk_sw_v3")) return;
+              sessionStorage.setItem("__mk_sw_v3", "1");
+              location.reload();
+            }
+          });
+        });
         var reg = await navigator.serviceWorker.ready;
         controlled = !!navigator.serviceWorker.controller;
         if (!controlled) {
