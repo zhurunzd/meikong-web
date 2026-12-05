@@ -2,10 +2,11 @@
 // 拦截 /Build/index.html.data 与 /Build/index.html.wasm，多镜像有序并发流式拼装
 // v3: 首块 8s 探测（连上不出数据立即换源） + {file} 直连 + 并发 12
 const CONFIG_URL = './slices.json';
+const PART_CACHE = 'mk-parts-v6';
 let CFG = null;
 let cfgAt = 0;
 
-const CONCURRENCY = 16;
+const CONCURRENCY = 6;
 const HDR_TIMEOUT = 15000;
 const FIRST_TIMEOUT = 10000;
 const PART_TIMEOUT = 300000;
@@ -60,6 +61,22 @@ async function fetchPart(cfg, kind, idx, rounds) {
   const _start = idx % _n;
   let lastErr = null;
 
+  let cache = null;
+  try { cache = await caches.open(PART_CACHE); } catch (e) { cache = null; }
+  const key = self.location.origin + '/__mkpart__/' + kind + '/' + idx;
+
+  if (cache) {
+    try {
+      const hit = await cache.match(key);
+      if (hit) {
+        return new Response(hit.body, {
+          status: 200,
+          headers: { 'Content-Type': 'application/octet-stream', 'X-Src': 'local-cache' }
+        });
+      }
+    } catch (e) {}
+  }
+
   for (let attempt = 0; attempt < (rounds || 3); attempt++) {
     for (let _k = 0; _k < _n; _k++) {
       const m = mirrors[(_start + _k) % _n];
@@ -83,7 +100,35 @@ async function fetchPart(cfg, kind, idx, rounds) {
           try { reader.cancel(); } catch (e) {}
           continue;
         }
-        return new Response(wrapFirst(first.value, reader), {
+
+        const chunks = [first.value];
+        const src = new ReadableStream({
+          start(c) { c.enqueue(first.value); },
+          async pull(c) {
+            try {
+              const rr = await reader.read();
+              if (rr.done) {
+                c.close();
+                if (cache) {
+                  try {
+                    const blob = new Blob(chunks, { type: 'application/octet-stream' });
+                    await cache.put(key, new Response(blob, {
+                      headers: { 'Content-Type': 'application/octet-stream' }
+                    }));
+                  } catch (e) {}
+                }
+                return;
+              }
+              chunks.push(rr.value);
+              c.enqueue(rr.value);
+            } catch (e) {
+              try { c.error(e); } catch (_) {}
+            }
+          },
+          cancel() { try { reader.cancel(); } catch (e) {} }
+        });
+
+        return new Response(src, {
           status: 200,
           headers: { 'Content-Type': 'application/octet-stream', 'X-Src': m }
         });
@@ -193,14 +238,22 @@ async function streamAssembled(kind, clientId) {
       'Content-Type': kind === 'wasm' ? 'application/wasm' : 'application/octet-stream',
       'Content-Length': String(total),
       'Cache-Control': 'public, max-age=86400',
-      'X-Assembled': 'slices-v5'
+      'X-Assembled': 'slices-v6'
     }
   });
 }
 
 self.addEventListener('install', e => { self.skipWaiting(); });
 
-self.addEventListener('activate', e => { e.waitUntil(self.clients.claim()); });
+self.addEventListener('activate', e => {
+  e.waitUntil((async () => {
+    try {
+      const ks = await caches.keys();
+      await Promise.all(ks.filter(k => k.indexOf('mk-parts-') === 0 && k !== PART_CACHE).map(k => caches.delete(k)));
+    } catch (_) {}
+    try { await self.clients.claim(); } catch (_) {}
+  })());
+});
 
 self.addEventListener('fetch', event => {
   const req = event.request;
