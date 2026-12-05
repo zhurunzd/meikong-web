@@ -238,7 +238,7 @@ async function streamAssembled(kind, clientId) {
       'Content-Type': kind === 'wasm' ? 'application/wasm' : 'application/octet-stream',
       'Content-Length': String(total),
       'Cache-Control': 'public, max-age=86400',
-      'X-Assembled': 'slices-v6'
+      'X-Assembled': 'slices-v7'
     }
   });
 }
@@ -263,7 +263,6 @@ self.addEventListener('fetch', event => {
 
   let kind = null;
   if (url.pathname.endsWith('/Build/index.html.data')) kind = 'data';
-  else if (url.pathname.endsWith('/Build/index.html.wasm')) kind = 'wasm';
   if (!kind) return;
 
   const clientId = event.clientId || (event.resultingClientId || '');
