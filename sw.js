@@ -2,7 +2,7 @@
 // 拦截 /Build/index.html.data 与 /Build/index.html.wasm，多镜像有序并发流式拼装
 // v3: 首块 8s 探测（连上不出数据立即换源） + {file} 直连 + 并发 12
 const CONFIG_URL = './slices.json';
-const PART_CACHE = 'mk-parts-v8';
+const PART_CACHE = 'mk-parts-v9';
 let CFG = null;
 let cfgAt = 0;
 
@@ -244,7 +244,7 @@ async function streamAssembled(kind, clientId) {
       'Content-Type': kind === 'wasm' ? 'application/wasm' : 'application/octet-stream',
       'Content-Length': String(total),
       'Cache-Control': 'public, max-age=86400',
-      'X-Assembled': 'slices-v8'
+      'X-Assembled': 'slices-v9'
     }
   });
 }
