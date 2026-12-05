@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#0b0b0f">
+<title>MeiKongProject</title>
+<style>
+  :root{
+    --bg:#0b0b0f; --panel:#14141b; --line:#26262f; --fg:#e8e6e3; --dim:#8a8794;
+    --accent:#e2604a; --accent-dim:#7a3225;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;background:var(--bg);color:var(--fg);
+    font:14px/1.5 "Segoe UI",system-ui,-apple-system,"Noto Sans SC",sans-serif;
+    overflow:hidden;-webkit-user-select:none;user-select:none}
+  #stage{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#000}
+  #unity-canvas{width:100%;height:100%;display:block;background:#000;outline:none}
+  #boot{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    gap:26px;background:radial-gradient(120% 90% at 50% 0%,#1a1620 0%,#0b0b0f 62%);
+    transition:opacity .45s ease;z-index:20}
+  #boot.gone{opacity:0;pointer-events:none}
+  .mark{letter-spacing:.42em;font-size:11px;text-transform:uppercase;color:var(--dim)}
+  .title{font-size:clamp(26px,4.4vw,46px);font-weight:600;letter-spacing:.02em;
+    background:linear-gradient(180deg,#fff 0%,#b9b3c4 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .sub{color:var(--dim);font-size:13px;max-width:560px;text-align:center;line-height:1.7}
+  .bar{width:min(420px,72vw);height:3px;background:var(--line);border-radius:2px;overflow:hidden}
+  .bar > i{display:block;height:100%;width:0%;background:linear-gradient(90deg,var(--accent-dim),var(--accent));
+    transition:width .18s ease}
+  .meta{display:flex;gap:16px;justify-content:center;color:var(--dim);font-size:12px;
+    font-variant-numeric:tabular-nums;min-height:18px}
+  .meta b{color:var(--fg);font-weight:500}
+  #play{appearance:none;border:1px solid var(--accent);background:transparent;color:var(--fg);
+    padding:11px 34px;border-radius:2px;letter-spacing:.22em;font-size:12px;text-transform:uppercase;
+    cursor:pointer;transition:.2s;opacity:0;pointer-events:none}
+  #play.ready{opacity:1;pointer-events:auto}
+  #play:hover{background:var(--accent);color:#0b0b0f}
+  #hud{position:fixed;right:14px;bottom:12px;display:flex;gap:8px;z-index:15;opacity:0;transition:opacity .3s}
+  #hud.on{opacity:.28}
+  #hud:hover{opacity:1}
+  #hud button{appearance:none;border:1px solid rgba(255,255,255,.16);background:rgba(12,12,16,.72);
+    color:#cfcbdb;font-size:11px;padding:6px 10px;border-radius:3px;cursor:pointer;backdrop-filter:blur(6px)}
+  #hud button:hover{border-color:var(--accent);color:#fff}
+  #toast{position:fixed;left:50%;top:18px;transform:translate(-50%,-140%);z-index:30;
+    background:rgba(16,16,22,.94);border:1px solid var(--line);border-left:2px solid var(--accent);
+    padding:9px 16px;font-size:12px;color:#d8d4e0;border-radius:2px;transition:transform .35s ease;
+    max-width:80vw}
+  #toast.on{transform:translate(-50%,0)}
+  #err{position:fixed;inset:auto 0 0 0;max-height:52vh;overflow:auto;background:#1a0f10;
+    border-top:1px solid #5a2420;padding:14px 18px;font:12px/1.6 ui-monospace,Consolas,monospace;
+    color:#e7b4ab;display:none;z-index:40;white-space:pre-wrap}
+  #err.on{display:block}
+  #src{font-size:11px;color:#5f5b6a;letter-spacing:.08em}
+</style>
+</head>
+<body>
+<div id="stage"><canvas id="unity-canvas" tabindex="-1"></canvas></div>
+
+<div id="boot">
+  <div class="mark">browser build · cdn</div>
+  <div class="title">MeiKongProject</div>
+  <div class="sub" id="boot-note">正在接管缓存并准备分片拼装…</div>
+  <div class="bar"><i id="fill"></i></div>
+  <div class="meta"><span><b id="pct">0%</b></span><span id="bytes">—</span><span id="rate"></span></div>
+  <div id="src"></div>
+  <button id="play">进入</button>
+</div>
+
+<div id="hud">
+  <button id="bscale" title="画质缩放">画质 100%</button>
+  <button id="bach" title="成就列表 (F1)">成就 F1</button>
+  <button id="bfs" title="全屏">全屏</button>
+</div>
+<div id="toast"></div>
+<div id="err"></div>
+
+<script>
+(function () {
+  "use strict";
+
+  var canvas  = document.getElementById("unity-canvas");
+  var boot    = document.getElementById("boot");
+  var fill    = document.getElementById("fill");
+  var pctEl   = document.getElementById("pct");
+  var bytesEl = document.getElementById("bytes");
+  var rateEl  = document.getElementById("rate");
+  var noteEl  = document.getElementById("boot-note");
+  var srcEl   = document.getElementById("src");
+  var playBtn = document.getElementById("play");
+  var hud     = document.getElementById("hud");
+  var toastEl = document.getElementById("toast");
+  var errEl   = document.getElementById("err");
+
+  var instance = null;
+  var scales = [1, 0.85, 0.7, 0.5];
+  var scaleIdx = 0;
+  var unityProgress = 0;
+  var sliceRatio = 0;
+
+  function toast(msg, ms) {
+    toastEl.textContent = msg;
+    toastEl.classList.add("on");
+    clearTimeout(toast.t);
+    toast.t = setTimeout(function () { toastEl.classList.remove("on"); }, ms || 2600);
+  }
+
+  function showError(msg) {
+    errEl.textContent = msg;
+    errEl.classList.add("on");
+    console.error(msg);
+  }
+
+  window.addEventListener("error", function (e) {
+    showError("运行时错误: " + (e.message || e.error));
+  });
+  window.addEventListener("unhandledrejection", function (e) {
+    showError("未处理的 Promise 拒绝: " + (e.reason && e.reason.message ? e.reason.message : e.reason));
+  });
+
+  // ---- 能力检测 ---------------------------------------------------------
+  var gl = canvas.getContext("webgl2");
+  if (!gl) {
+    noteEl.innerHTML = "这个浏览器没有可用的 WebGL2。<br>请用 Chrome / Edge / Firefox 最新版，并确认已开启硬件加速。";
+    return;
+  }
+  var renderer = "";
+  try {
+    var dbg = gl.getExtension("WEBGL_debug_renderer_info");
+    if (dbg) renderer = gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || "";
+  } catch (e) {}
+  if (/swiftshader|basic render|software/i.test(renderer)) toast("检测到软件渲染，帧率会很低", 5000);
+  var mem = navigator.deviceMemory || 0;
+  if (mem && mem < 4) toast("本机内存较小，建议关闭其他标签页", 5200);
+
+  function paint() {
+    var shown = Math.max(unityProgress, sliceRatio * 0.92);
+    shown = Math.min(1, Math.max(0, shown));
+    fill.style.width = (shown * 100).toFixed(1) + "%";
+    pctEl.textContent = (shown * 100).toFixed(0) + "%";
+    return shown;
+  }
+
+  // 分片下载进度（来自 Service Worker）
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.addEventListener("message", function (e) {
+      var d = e.data;
+      if (!d || d.type !== "slice-progress") return;
+      sliceRatio = d.total ? d.loaded / d.total : 0;
+      bytesEl.textContent = (d.loaded / 1048576).toFixed(1) + " / " + (d.total / 1048576).toFixed(1) + " MB";
+      rateEl.textContent = d.kind === "data" ? "资源包" : "引擎";
+      paint();
+    });
+  }
+
+  function loadScript(src) {
+    return new Promise(function (res, rej) {
+      var s = document.createElement("script");
+      s.src = src;
+      s.onload = res;
+      s.onerror = function () { rej(new Error("loader 加载失败: " + src)); };
+      document.head.appendChild(s);
+    });
+  }
+
+  async function boot0() {
+    var controlled = false;
+    if ("serviceWorker" in navigator) {
+      try {
+        await navigator.serviceWorker.register("./sw.js");
+        var reg = await navigator.serviceWorker.ready;
+        controlled = !!navigator.serviceWorker.controller;
+        if (!controlled) {
+          // 新注册的 SW 需要一次导航才能真正接管 fetch
+          if (!sessionStorage.getItem("__mk_sw_once")) {
+            sessionStorage.setItem("__mk_sw_once", "1");
+            noteEl.textContent = "正在接管缓存层…";
+            location.reload();
+            return;
+          }
+          controlled = true; // 已经 reload 过一次，继续走（失败会自动回退本地源站）
+        }
+        srcEl.textContent = controlled ? "分片拼装 · 多镜像" : "本地直连";
+      } catch (e) {
+        srcEl.textContent = "本地直连";
+      }
+    } else {
+      srcEl.textContent = "本地直连";
+    }
+
+    noteEl.innerHTML = "正在从 CDN 下载并拼装游戏资源。<br>首次约 3–5 分钟，装好后浏览器缓存会直接命中，下次秒进。";
+
+    await loadScript("Build/index.html.loader.js");
+
+    var config = {
+      dataUrl: "Build/index.html.data",
+      frameworkUrl: "Build/index.html.framework.js",
+      codeUrl: "Build/index.html.wasm",
+      streamingAssetsUrl: "StreamingAssets",
+      companyName: "Kawayi Play",
+      productName: "MeiKongProject",
+      productVersion: "1.0",
+      showBanner: function (msg, type) {
+        if (type === "error" || type === "warning") showError(msg);
+        else toast(msg);
+      },
+      devicePixelRatio: window.devicePixelRatio || 1
+    };
+
+    var t0 = performance.now(), lastT = t0, lastP = 0;
+
+    function onProgress(p) {
+      unityProgress = Math.min(1, Math.max(0, p));
+      var shown = paint();
+      if (unityProgress >= 1) {
+        bytesEl.textContent = "资源已就绪";
+        rateEl.textContent = "";
+        noteEl.innerHTML = "着色器预热中，几秒后即可进入。";
+      } else {
+        var now = performance.now();
+        if (now - lastT > 500) {
+          var dr = (shown - lastP) / ((now - lastT) / 1000);
+          if (dr > 0) rateEl.textContent = (dr * 100).toFixed(1) + "%/s";
+          lastT = now; lastP = shown;
+        }
+      }
+    }
+
+    createUnityInstance(canvas, config, onProgress).then(function (inst) {
+      instance = inst;
+      window.unityInstance = inst;
+      fill.style.width = "100%";
+      pctEl.textContent = "100%";
+      boot.classList.add("gone");
+      playBtn.classList.remove("ready");
+      hud.classList.add("on");
+      canvas.focus();
+      setTimeout(function () { boot.style.display = "none"; }, 500);
+    }).catch(function (err) {
+      showError("引擎启动失败:\n" + (err && err.message ? err.message : err) +
+        "\n\n排查顺序: Service Worker 是否接管(看下方来源标注) → 分片镜像是否可达 → 资源是否完整。");
+      noteEl.textContent = "启动失败，详情见下方。";
+    });
+  }
+
+  // ---- HUD --------------------------------------------------------------
+  document.getElementById("bfs").addEventListener("click", function () {
+    var el = document.getElementById("stage");
+    if (!document.fullscreenElement) {
+      (el.requestFullscreen || el.webkitRequestFullscreen || function(){}).call(el);
+    } else { document.exitFullscreen(); }
+  });
+
+  document.getElementById("bscale").addEventListener("click", function (e) {
+    scaleIdx = (scaleIdx + 1) % scales.length;
+    var s = scales[scaleIdx];
+    e.target.textContent = "画质 " + Math.round(s * 100) + "%";
+    if (instance && instance.SetDevicePixelRatio) instance.SetDevicePixelRatio(s);
+    else if (instance) canvas.style.imageRendering = s < 1 ? "pixelated" : "";
+  });
+
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "F11") { e.preventDefault(); document.getElementById("bfs").click(); }
+    if (e.key === "F1") e.preventDefault();
+  });
+
+  document.getElementById("bach").addEventListener("click", function () {
+    canvas.focus();
+    ["keydown", "keyup"].forEach(function (type) {
+      canvas.dispatchEvent(new KeyboardEvent(type, {
+        key: "F1", code: "F1", keyCode: 112, which: 112, bubbles: true, cancelable: true
+      }));
+    });
+  });
+
+  document.addEventListener("visibilitychange", function () {
+    if (!instance || !instance.Module) return;
+    try {
+      if (document.hidden && instance.Module.audioContext) instance.Module.audioContext.suspend();
+      else if (instance.Module.audioContext) instance.Module.audioContext.resume();
+    } catch (e) {}
+  });
+
+  boot0().catch(function (e) {
+    showError("启动流程异常: " + (e && e.message ? e.message : e));
+    noteEl.textContent = "启动失败，详情见下方。";
+  });
+})();
+</script>
+</body>
+</html>
