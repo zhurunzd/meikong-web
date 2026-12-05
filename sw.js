@@ -5,12 +5,12 @@ const CONFIG_URL = './slices.json';
 let CFG = null;
 let cfgAt = 0;
 
-const CONCURRENCY = 12;
-const HDR_TIMEOUT = 10000;
-const FIRST_TIMEOUT = 8000;
-const PART_TIMEOUT = 60000;
-const CHUNK_TIMEOUT = 25000;
-const MAX_RETRY = 5;
+const CONCURRENCY = 8;
+const HDR_TIMEOUT = 20000;
+const FIRST_TIMEOUT = 15000;
+const PART_TIMEOUT = 300000;
+const CHUNK_TIMEOUT = 45000;
+const MAX_RETRY = 8;
 
 async function getCfg(force) {
   if (CFG && !force && Date.now() - cfgAt < 60000) return CFG;
@@ -190,7 +190,7 @@ async function streamAssembled(kind, clientId) {
       'Content-Type': kind === 'wasm' ? 'application/wasm' : 'application/octet-stream',
       'Content-Length': String(total),
       'Cache-Control': 'public, max-age=86400',
-      'X-Assembled': 'slices-v3'
+      'X-Assembled': 'slices-v4'
     }
   });
 }
