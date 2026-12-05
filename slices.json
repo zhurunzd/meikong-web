@@ -1,1 +1,128 @@
-{"owner":"zhurunzd","repo":"meikong-web","ref":"main","dir":"meikong","mirrors":["https://cdn.jsdmirror.com/gh/zhurunzd/meikong-web/meikong/{file}","https://jsd.onmicrosoft.cn/gh/zhurunzd/meikong-web/meikong/{file}","https://raw.githubusercontent.com/zhurunzd/meikong-web/main/meikong/{file}","https://fastly.jsdelivr.net/gh/zhurunzd/meikong-web/meikong/{file}","https://gcore.jsdelivr.net/gh/zhurunzd/meikong-web/meikong/{file}","https://zhurunzd.github.io/meikong-web/meikong/{file}"],"parts":{"data":{"total":474650067,"chunks":23,"files":[{"name":"data_00.bin","bytes":20971520},{"name":"data_01.bin","bytes":20971520},{"name":"data_02.bin","bytes":20971520},{"name":"data_03.bin","bytes":20971520},{"name":"data_04.bin","bytes":20971520},{"name":"data_05.bin","bytes":20971520},{"name":"data_06.bin","bytes":20971520},{"name":"data_07.bin","bytes":20971520},{"name":"data_08.bin","bytes":20971520},{"name":"data_09.bin","bytes":20971520},{"name":"data_10.bin","bytes":20971520},{"name":"data_11.bin","bytes":20971520},{"name":"data_12.bin","bytes":20971520},{"name":"data_13.bin","bytes":20971520},{"name":"data_14.bin","bytes":20971520},{"name":"data_15.bin","bytes":20971520},{"name":"data_16.bin","bytes":20971520},{"name":"data_17.bin","bytes":20971520},{"name":"data_18.bin","bytes":20971520},{"name":"data_19.bin","bytes":20971520},{"name":"data_20.bin","bytes":20971520},{"name":"data_21.bin","bytes":20971520},{"name":"data_22.bin","bytes":13276627}]},"wasm":{"total":39067961,"chunks":2,"files":[{"name":"wasm_00.bin","bytes":20971520},{"name":"wasm_01.bin","bytes":18096441}]}}}
+{
+  "owner": "zhurunzd",
+  "repo": "meikong-web",
+  "ref": "main",
+  "dir": "meikong",
+  "mirrors": [
+    "https://zhurunzd.github.io/meikong-web/meikong/{file}",
+    "https://cdn.jsdmirror.com/gh/zhurunzd/meikong-web/meikong/{file}",
+    "https://jsd.onmicrosoft.cn/gh/zhurunzd/meikong-web/meikong/{file}",
+    "https://raw.githubusercontent.com/zhurunzd/meikong-web/main/meikong/{file}",
+    "https://fastly.jsdelivr.net/gh/zhurunzd/meikong-web/meikong/{file}",
+    "https://gcore.jsdelivr.net/gh/zhurunzd/meikong-web/meikong/{file}"
+  ],
+  "parts": {
+    "data": {
+      "total": 474650067,
+      "chunks": 23,
+      "files": [
+        {
+          "name": "data_00.bin",
+          "bytes": 20971520
+        },
+        {
+          "name": "data_01.bin",
+          "bytes": 20971520
+        },
+        {
+          "name": "data_02.bin",
+          "bytes": 20971520
+        },
+        {
+          "name": "data_03.bin",
+          "bytes": 20971520
+        },
+        {
+          "name": "data_04.bin",
+          "bytes": 20971520
+        },
+        {
+          "name": "data_05.bin",
+          "bytes": 20971520
+        },
+        {
+          "name": "data_06.bin",
+          "bytes": 20971520
+        },
+        {
+          "name": "data_07.bin",
+          "bytes": 20971520
+        },
+        {
+          "name": "data_08.bin",
+          "bytes": 20971520
+        },
+        {
+          "name": "data_09.bin",
+          "bytes": 20971520
+        },
+        {
+          "name": "data_10.bin",
+          "bytes": 20971520
+        },
+        {
+          "name": "data_11.bin",
+          "bytes": 20971520
+        },
+        {
+          "name": "data_12.bin",
+          "bytes": 20971520
+        },
+        {
+          "name": "data_13.bin",
+          "bytes": 20971520
+        },
+        {
+          "name": "data_14.bin",
+          "bytes": 20971520
+        },
+        {
+          "name": "data_15.bin",
+          "bytes": 20971520
+        },
+        {
+          "name": "data_16.bin",
+          "bytes": 20971520
+        },
+        {
+          "name": "data_17.bin",
+          "bytes": 20971520
+        },
+        {
+          "name": "data_18.bin",
+          "bytes": 20971520
+        },
+        {
+          "name": "data_19.bin",
+          "bytes": 20971520
+        },
+        {
+          "name": "data_20.bin",
+          "bytes": 20971520
+        },
+        {
+          "name": "data_21.bin",
+          "bytes": 20971520
+        },
+        {
+          "name": "data_22.bin",
+          "bytes": 13276627
+        }
+      ]
+    },
+    "wasm": {
+      "total": 39067961,
+      "chunks": 2,
+      "files": [
+        {
+          "name": "wasm_00.bin",
+          "bytes": 20971520
+        },
+        {
+          "name": "wasm_01.bin",
+          "bytes": 18096441
+        }
+      ]
+    }
+  }
+}
