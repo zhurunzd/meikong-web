@@ -5,9 +5,9 @@ const CONFIG_URL = './slices.json';
 let CFG = null;
 let cfgAt = 0;
 
-const CONCURRENCY = 8;
-const HDR_TIMEOUT = 20000;
-const FIRST_TIMEOUT = 15000;
+const CONCURRENCY = 16;
+const HDR_TIMEOUT = 15000;
+const FIRST_TIMEOUT = 10000;
 const PART_TIMEOUT = 300000;
 const CHUNK_TIMEOUT = 45000;
 const MAX_RETRY = 8;
@@ -56,10 +56,13 @@ function wrapFirst(firstValue, reader) {
 async function fetchPart(cfg, kind, idx, rounds) {
   const name = cfg.parts[kind].files[idx].name;
   const mirrors = cfg.mirrors;
+  const _n = mirrors.length;
+  const _start = idx % _n;
   let lastErr = null;
 
   for (let attempt = 0; attempt < (rounds || 3); attempt++) {
-    for (const m of mirrors) {
+    for (let _k = 0; _k < _n; _k++) {
+      const m = mirrors[(_start + _k) % _n];
       const ac = new AbortController();
       const t = setTimeout(() => { try { ac.abort(); } catch (e) {} }, HDR_TIMEOUT);
       let reader = null;
@@ -190,7 +193,7 @@ async function streamAssembled(kind, clientId) {
       'Content-Type': kind === 'wasm' ? 'application/wasm' : 'application/octet-stream',
       'Content-Length': String(total),
       'Cache-Control': 'public, max-age=86400',
-      'X-Assembled': 'slices-v4'
+      'X-Assembled': 'slices-v5'
     }
   });
 }
