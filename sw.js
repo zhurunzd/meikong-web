@@ -1,14 +1,16 @@
 // MeiKongProject 分片拼装 Service Worker
-// 拦截 /Build/index.html.data 与 /Build/index.html.wasm，从 jsDelivr 多镜像有序并发流式拼装
+// 拦截 /Build/index.html.data 与 /Build/index.html.wasm，多镜像有序并发流式拼装
+// v3: 首块 8s 探测（连上不出数据立即换源） + {file} 直连 + 并发 12
 const CONFIG_URL = './slices.json';
 let CFG = null;
 let cfgAt = 0;
 
-const CONCURRENCY = 12;       // 并行预取窗口
-const HDR_TIMEOUT = 10000;   // 单次请求等响应头
-const PART_TIMEOUT = 60000;  // 等某片可读
-const CHUNK_TIMEOUT = 30000; // 两块之间的最大空档
-const MAX_RETRY = 4;         // 单片累积重试上限
+const CONCURRENCY = 12;
+const HDR_TIMEOUT = 10000;
+const FIRST_TIMEOUT = 8000;
+const PART_TIMEOUT = 60000;
+const CHUNK_TIMEOUT = 25000;
+const MAX_RETRY = 5;
 
 async function getCfg(force) {
   if (CFG && !force && Date.now() - cfgAt < 60000) return CFG;
@@ -24,9 +26,7 @@ async function getCfg(force) {
 }
 
 function partUrl(cfg, mirror, kind, name) {
-  if (mirror.indexOf("{file}") >= 0) return mirror.replace("{file}", name);
-  // jsDelivr 对 "@ref" 形式会做整包体积校验，>50MB 直接 403；
-  // 单文件路径（不带 @ref）不受该限制，跟随默认分支，对不可变分片完全等价。
+  if (mirror.indexOf('{file}') >= 0) return mirror.replace('{file}', name);
   if (cfg.pin && cfg.ref) {
     return mirror + '/gh/' + cfg.owner + '/' + cfg.repo + '@' + cfg.ref + '/' + cfg.dir + '/' + name;
   }
@@ -39,29 +39,59 @@ function timeout(p, ms, msg) {
   return Promise.race([p, killer]).finally(() => clearTimeout(t));
 }
 
-// 单片下载：多镜像轮换 + 重试，响应头阶段有硬超时
+function wrapFirst(firstValue, reader) {
+  return new ReadableStream({
+    start(c) { try { c.enqueue(firstValue); } catch (e) {} },
+    async pull(c) {
+      try {
+        const r = await reader.read();
+        if (r.done) { c.close(); return; }
+        c.enqueue(r.value);
+      } catch (e) { try { c.error(e); } catch (_) {} }
+    },
+    cancel(reason) { try { reader.cancel(reason); } catch (e) {} }
+  });
+}
+
 async function fetchPart(cfg, kind, idx, rounds) {
   const name = cfg.parts[kind].files[idx].name;
   const mirrors = cfg.mirrors;
   let lastErr = null;
+
   for (let attempt = 0; attempt < (rounds || 3); attempt++) {
     for (const m of mirrors) {
       const ac = new AbortController();
       const t = setTimeout(() => { try { ac.abort(); } catch (e) {} }, HDR_TIMEOUT);
+      let reader = null;
       try {
         const r = await fetch(partUrl(cfg, m, kind, name), {
           cache: 'no-store', mode: 'cors', signal: ac.signal
         });
         clearTimeout(t);
-        if (r.ok) return r;
-        lastErr = new Error(name + ' ' + r.status);
-        try { r.body && r.body.cancel(); } catch (e) {}
+        if (!r.ok || !r.body) {
+          lastErr = new Error(name + ' http' + r.status + ' @' + m);
+          try { r.body && r.body.cancel(); } catch (e) {}
+          continue;
+        }
+        reader = r.body.getReader();
+        const first = await timeout(reader.read(), FIRST_TIMEOUT, 'stall ' + name + ' @' + m);
+        if (first.done) {
+          lastErr = new Error(name + ' empty @' + m);
+          try { reader.cancel(); } catch (e) {}
+          continue;
+        }
+        return new Response(wrapFirst(first.value, reader), {
+          status: 200,
+          headers: { 'Content-Type': 'application/octet-stream', 'X-Src': m }
+        });
       } catch (e) {
         clearTimeout(t);
         lastErr = e;
+        try { ac.abort(); } catch (_) {}
+        try { reader && reader.cancel(); } catch (_) {}
       }
     }
-    await new Promise(res => setTimeout(res, 300 * (attempt + 1)));
+    await new Promise(res => setTimeout(res, 250 * (attempt + 1)));
   }
   throw lastErr || new Error('part fail ' + name);
 }
@@ -75,8 +105,8 @@ async function streamAssembled(kind, clientId) {
   let loaded = 0;
   let cursor = 0;
   let reader = null;
-  const inflight = new Map();   // idx -> Promise<Response>
-  const tries = new Map();      // idx -> 已重试次数
+  const inflight = new Map();
+  const tries = new Map();
 
   const launch = (i) => {
     if (i >= chunks || inflight.has(i)) return;
@@ -90,7 +120,7 @@ async function streamAssembled(kind, clientId) {
   let lastNotify = 0;
   const notify = () => {
     const now = Date.now();
-    if (now - lastNotify < 250) return;
+    if (now - lastNotify < 200) return;
     lastNotify = now;
     try {
       if (clientId) self.clients.get(clientId).then(c => {
@@ -99,7 +129,6 @@ async function streamAssembled(kind, clientId) {
     } catch (e) {}
   };
 
-  // 当前片失败：换镜像重取；超过上限才真正抛错
   const dropAndRetry = (i, err) => {
     inflight.delete(i);
     const t = (tries.get(i) || 0) + 1;
@@ -161,7 +190,7 @@ async function streamAssembled(kind, clientId) {
       'Content-Type': kind === 'wasm' ? 'application/wasm' : 'application/octet-stream',
       'Content-Length': String(total),
       'Cache-Control': 'public, max-age=86400',
-      'X-Assembled': 'jsdelivr'
+      'X-Assembled': 'slices-v3'
     }
   });
 }
@@ -185,7 +214,6 @@ self.addEventListener('fetch', event => {
   event.respondWith((async () => {
     const res = await streamAssembled(kind, clientId);
     if (res) return res;
-    // 配置缺失或分片不可用时回退本地源站（SW 内的 fetch 不会再次触发自身）
     return fetch(req, { cache: 'no-store' });
   })());
 });
