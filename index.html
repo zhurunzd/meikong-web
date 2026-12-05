@@ -21,9 +21,13 @@
     transition:opacity .45s ease;z-index:20}
   #boot.gone{opacity:0;pointer-events:none}
   .mark{letter-spacing:.42em;font-size:11px;text-transform:uppercase;color:var(--dim)}
-  .title{font-size:clamp(26px,4.4vw,46px);font-weight:600;letter-spacing:.02em;
-    background:linear-gradient(180deg,#fff 0%,#b9b3c4 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
-  .sub{color:var(--dim);font-size:13px;max-width:560px;text-align:center;line-height:1.7}
+  .title{font-size:clamp(26px,4.4vw,46px);font-weight:600;letter-spacing:.02em;color:#f2f0ee}
+  @supports ((-webkit-background-clip:text) or (background-clip:text)){
+    .title{background:linear-gradient(180deg,#fff 0%,#b9b3c4 100%);
+      -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:transparent}
+  }
+  .sub{color:#a9a6b3;font-size:13px;max-width:560px;text-align:center;line-height:1.7}
+  .mark{color:#a09db0}
   .bar{width:min(420px,72vw);height:3px;background:var(--line);border-radius:2px;overflow:hidden}
   .bar > i{display:block;height:100%;width:0%;background:linear-gradient(90deg,var(--accent-dim),var(--accent));
     transition:width .18s ease}
