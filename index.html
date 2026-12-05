@@ -81,6 +81,37 @@
 <script>
 (function () {
   "use strict";
+  // ---- 诊断日志面板：把 console 警告/错误显示在页面上 ----
+  try {
+    var box = document.createElement("div");
+    box.id = "__mk_log";
+    box.style.cssText = "position:fixed;left:8px;bottom:8px;max-width:56vw;max-height:34vh;overflow:auto;"
+      + "background:rgba(0,0,0,.82);color:#ffd76a;font:11px/1.45 monospace;padding:8px 10px;z-index:99999;"
+      + "white-space:pre-wrap;border:1px solid #4a4458;border-radius:6px;display:none";
+    var ready = function () { document.body.appendChild(box); };
+    if (document.body) ready(); else document.addEventListener("DOMContentLoaded", ready);
+    var push = function (t) {
+      try {
+        box.style.display = "block";
+        box.textContent += t + "\n";
+        if (box.textContent.length > 8000) box.textContent = box.textContent.slice(-8000);
+        box.scrollTop = box.scrollHeight;
+      } catch (e) {}
+    };
+    window.__mklog = push;
+    ["error", "warn"].forEach(function (k) {
+      var o = console[k];
+      console[k] = function () {
+        try { push("[" + k + "] " + Array.prototype.join.call(arguments, " ")); } catch (e) {}
+        return o.apply(console, arguments);
+      };
+    });
+    window.addEventListener("error", function (e) { push("[err] " + (e.message || e.type)); });
+    window.addEventListener("unhandledrejection", function (e) {
+      push("[rej] " + ((e.reason && e.reason.message) || e.reason || ""));
+    });
+  } catch (e) {}
+
 
   var canvas  = document.getElementById("unity-canvas");
   var boot    = document.getElementById("boot");
